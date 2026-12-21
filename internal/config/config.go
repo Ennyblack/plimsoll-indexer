@@ -122,6 +122,16 @@ type Config struct {
 	// RetentionDays is how long snapshots, reports and breakdowns are kept.
 	// Zero keeps them forever.
 	RetentionDays int
+	ArchiveRetentionDays int
+	MultiNetwork         bool
+	TestnetRPCURL        string
+	TestnetPassphrase    string
+	TestnetCoverageID    string
+	TestnetRegistryID    string
+	MainnetRPCURL        string
+	MainnetPassphrase    string
+	MainnetCoverageID    string
+	MainnetRegistryID    string
 	// GraphQLEnabled mounts /graphql. It is off by default.
 	GraphQLEnabled bool
 	MetricsEnabled bool
@@ -338,7 +348,7 @@ func Validate() (Config, Report) {
 	for _, n := range c.Networks {
 		if _, ok := Presets[n]; !ok {
 			rep.fail(i, fmt.Errorf("NETWORK %q is not one of testnet, mainnet, standalone", n))
-		}
+	}
 	}
 
 	i = rep.add("DATABASE_URL", "Postgres URL", c.DatabaseURL, true, true)
