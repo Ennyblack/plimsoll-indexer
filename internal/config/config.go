@@ -55,6 +55,7 @@ var Presets = map[string]Preset{
 type Config struct {
 	// Network is the preset name the defaults below came from.
 	Network     string
+	Networks    []string
 	DatabaseURL string
 	// DatabasePassword overrides the password in DatabaseURL. ResolveSecrets
 	// fills it from the backend secret named by DatabasePasswordName.
@@ -287,8 +288,19 @@ func Validate() (Config, Report) {
 		rep.fail(rep.add(envLocalPath, "KEY=VALUE file", "", false, false), err)
 	}
 
-	network := strings.ToLower(envOr("NETWORK", "testnet"))
-	preset, knownNetwork := Presets[network]
+	rawNetwork := envOr("NETWORK", "testnet")
+	var networks []string
+	for _, n := range strings.Split(rawNetwork, ",") {
+		n = strings.TrimSpace(strings.ToLower(n))
+		if n != "" {
+			networks = append(networks, n)
+		}
+	}
+	if len(networks) == 0 {
+		networks = []string{"testnet"}
+	}
+	primaryNetwork := networks[0]
+	preset, knownNetwork := Presets[primaryNetwork]
 	if !knownNetwork {
 		preset = Presets["testnet"]
 	}
@@ -296,7 +308,8 @@ func Validate() (Config, Report) {
 	levels := LoadLogLevels()
 
 	c := Config{
-		Network:              network,
+		Network:              primaryNetwork,
+		Networks:             networks,
 		DatabaseURL:          os.Getenv("DATABASE_URL"),
 		DatabasePasswordName: strings.TrimSpace(os.Getenv("DATABASE_PASSWORD_SECRET_NAME")),
 		Port:                 envOr("PORT", "8080"),
@@ -321,9 +334,11 @@ func Validate() (Config, Report) {
 		KeepAwakeURL:         keepAwakeURL(os.Getenv("KEEP_AWAKE_URL"), os.Getenv("RENDER_EXTERNAL_URL")),
 	}
 
-	i := rep.add("NETWORK", "enum: testnet | mainnet | standalone", c.Network, false, false)
-	if !knownNetwork {
-		rep.fail(i, fmt.Errorf("NETWORK %q is not one of testnet, mainnet, standalone", c.Network))
+	i := rep.add("NETWORK", "comma-separated enum: testnet | mainnet | standalone", rawNetwork, false, false)
+	for _, n := range c.Networks {
+		if _, ok := Presets[n]; !ok {
+			rep.fail(i, fmt.Errorf("NETWORK %q is not one of testnet, mainnet, standalone", n))
+		}
 	}
 
 	i = rep.add("DATABASE_URL", "Postgres URL", c.DatabaseURL, true, true)
@@ -457,6 +472,15 @@ func Validate() (Config, Report) {
 		rep.fail(i, fmt.Errorf("RETENTION_DAYS must be a non-negative integer, got %q", retentionValue))
 	} else {
 		c.RetentionDays = retention
+	}
+
+	archiveRetentionValue := envOr("ARCHIVE_RETENTION_DAYS", "0")
+	i = rep.add("ARCHIVE_RETENTION_DAYS", "non-negative integer", archiveRetentionValue, false, false)
+	archiveRetention, err := strconv.Atoi(archiveRetentionValue)
+	if err != nil || archiveRetention < 0 {
+		rep.fail(i, fmt.Errorf("ARCHIVE_RETENTION_DAYS must be a non-negative integer, got %q", archiveRetentionValue))
+	} else {
+		c.ArchiveRetentionDays = archiveRetention
 	}
 
 	bools := []struct {

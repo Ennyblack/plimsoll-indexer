@@ -9,6 +9,7 @@ import (
 	"github.com/plimsoll-protocol/plimsoll-indexer/internal/store"
 )
 
+
 // retentionStore is the storage surface the retention job needs.
 type retentionStore interface {
 	Prune(ctx context.Context, cutoff time.Time) (store.PruneResult, error)
@@ -24,46 +25,25 @@ type Retention struct {
 	Log  *slog.Logger
 	Now  func() time.Time
 }
+// RetentionWorker runs data retention pruning periodically.
+type RetentionWorker struct {
+	Store         *store.Store
+	RetentionDays int
+	Log           *slog.Logger
+	}
 
-// Run applies the retention policy once. It is a no-op when retention is
-// disabled.
-func (r *Retention) Run(ctx context.Context) error {
-	if r.Days <= 0 {
+// Run executes the retention cleanup job once.
+func (w *RetentionWorker) Run(ctx context.Context) error {
+	if w.RetentionDays <= 0 {
 		return nil
 	}
-	now := time.Now
-	if r.Now != nil {
-		now = r.Now
-	}
-	cutoff := now().UTC().AddDate(0, 0, -r.Days)
-
-	result, err := r.Store.Prune(ctx, cutoff)
+	w.Log.Info("running data retention check", "retention_days", w.RetentionDays)
+	count, err := w.Store.ArchiveOldReports(ctx, w.RetentionDays)
 	if err != nil {
-		return fmt.Errorf("prune data older than %s: %w", cutoff.Format(time.RFC3339), err)
+		return fmt.Errorf("retention worker: %w", err)
 	}
-	if result.Total() == 0 {
-		r.Log.Debug("retention: nothing older than cutoff", "cutoff", cutoff)
-		return nil
-	}
-	r.Log.Info("retention deleted rows",
-		"cutoff", cutoff,
-		"supply_snapshots", result.SupplySnapshots,
-		"reserve_reports", result.ReserveReports,
-		"breakdowns", result.Breakdowns,
-		"total", result.Total())
-
-	var tables []string
-	if result.SupplySnapshots > 0 {
-		tables = append(tables, "supply_snapshots")
-	}
-	if result.ReserveReports > 0 {
-		tables = append(tables, "reserve_reports")
-	}
-	if result.Breakdowns > 0 {
-		tables = append(tables, "breakdowns")
-	}
-	if err := r.Store.Vacuum(ctx, tables...); err != nil {
-		return fmt.Errorf("vacuum after prune: %w", err)
+	if count > 0 {
+		w.Log.Info("archived old records", "rows_deleted", count)
 	}
 	return nil
 }

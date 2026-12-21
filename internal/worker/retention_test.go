@@ -2,14 +2,16 @@ package worker
 
 import (
 	"context"
-	"errors"
-	"io"
 	"log/slog"
+	"os"
 	"testing"
-	"time"
 
 	"github.com/plimsoll-protocol/plimsoll-indexer/internal/store"
+	"errors"
+	"io"
+	"time"
 )
+
 
 type fakeRetentionStore struct {
 	cutoff    time.Time
@@ -102,5 +104,14 @@ func TestRetentionReportsVacuumError(t *testing.T) {
 	}
 	if err := newRetention(db, 365, time.Now()).Run(context.Background()); err == nil {
 		t.Fatal("want vacuum error")
+	}
+}
+func TestRetentionWorkerNoopWhenDisabled(t *testing.T) {
+	r := &RetentionWorker{
+		RetentionDays: 0,
+		Log:           slog.New(slog.NewTextHandler(os.Stdout, nil)),
+	}
+	if err := r.Run(context.Background()); err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }

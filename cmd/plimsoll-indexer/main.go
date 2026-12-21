@@ -76,10 +76,95 @@ func main() {
 	})
 	build := buildinfo.Get()
 	loggers.base.Info("starting plimsoll-indexer", "version", build.Version, "commit", build.Commit, "go", build.Go)
+	if cfg.MultiNetwork {
+		if err := runMultiNetwork(cfg, build, loggers); err != nil {
+			loggers.base.Error("multi-network indexer stopped", "err", err)
+			os.Exit(1)
+		}
+	} else {
 	if err := run(cfg, build, loggers); err != nil {
 		loggers.base.Error("indexer stopped", "err", err)
 		os.Exit(1)
 	}
+	}
+}
+
+func runMultiNetwork(cfg config.Config, build buildinfo.Info, loggers *componentLoggers) error {
+	log := loggers.base
+	log.Info("starting multi-network indexer", "version", build.Version)
+
+	testnetCfg := cfg
+	testnetCfg.RPCURL = cfg.TestnetRPCURL
+	testnetCfg.RPCURLs = []string{cfg.TestnetRPCURL}
+	testnetCfg.NetworkPassphrase = cfg.TestnetPassphrase
+	if cfg.TestnetCoverageID != "" {
+		testnetCfg.CoverageLedgerID = cfg.TestnetCoverageID
+	}
+	if cfg.TestnetRegistryID != "" {
+		testnetCfg.ReporterRegistryID = cfg.TestnetRegistryID
+	}
+
+	mainnetCfg := cfg
+	mainnetCfg.RPCURL = cfg.MainnetRPCURL
+	mainnetCfg.RPCURLs = []string{cfg.MainnetRPCURL}
+	mainnetCfg.NetworkPassphrase = cfg.MainnetPassphrase
+	if cfg.MainnetCoverageID != "" {
+		mainnetCfg.CoverageLedgerID = cfg.MainnetCoverageID
+	}
+	if cfg.MainnetRegistryID != "" {
+		mainnetCfg.ReporterRegistryID = cfg.MainnetRegistryID
+	}
+
+	var wg sync.WaitGroup
+	errChan := make(chan error, 2)
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		testnetLoggers := &componentLoggers{
+			base:        loggers.base.With("network", "testnet"),
+			api:         loggers.api.With("network", "testnet"),
+			worker:      loggers.worker.With("network", "testnet"),
+			ingest:      loggers.ingest.With("network", "testnet"),
+			baseLevel:   loggers.baseLevel,
+			workerLevel: loggers.workerLevel,
+			apiLevel:    loggers.apiLevel,
+			ingestLevel: loggers.ingestLevel,
+		}
+		if err := run(testnetCfg, build, testnetLoggers); err != nil && !errors.Is(err, context.Canceled) {
+			errChan <- fmt.Errorf("testnet: %w", err)
+		}
+	}()
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		mainnetLoggers := &componentLoggers{
+			base:        loggers.base.With("network", "mainnet"),
+			api:         loggers.api.With("network", "mainnet"),
+			worker:      loggers.worker.With("network", "mainnet"),
+			ingest:      loggers.ingest.With("network", "mainnet"),
+			baseLevel:   loggers.baseLevel,
+			workerLevel: loggers.workerLevel,
+			apiLevel:    loggers.apiLevel,
+			ingestLevel: loggers.ingestLevel,
+		}
+		if err := run(mainnetCfg, build, mainnetLoggers); err != nil && !errors.Is(err, context.Canceled) {
+			errChan <- fmt.Errorf("mainnet: %w", err)
+		}
+	}()
+
+	wg.Wait()
+	close(errChan)
+
+	var errs []error
+	for err := range errChan {
+		errs = append(errs, err)
+	}
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+	return nil
 }
 
 func run(cfg config.Config, build buildinfo.Info, loggers *componentLoggers) error {
