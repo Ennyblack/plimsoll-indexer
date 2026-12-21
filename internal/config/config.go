@@ -512,7 +512,7 @@ func Validate() (Config, Report) {
 		}
 		*f.dst = enabled
 	}
-	rep.add("ENVIRONMENT", "string", c.Environment, false, false)
+	_ = rep.add("ENVIRONMENT", "string", c.Environment, false, false)
 
 	corsValue := envOr("CORS_ORIGINS", "*")
 	i = rep.add("CORS_ORIGINS", "comma-separated origins or *", corsValue, false, false)

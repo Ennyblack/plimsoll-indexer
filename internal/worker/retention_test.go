@@ -107,9 +107,9 @@ func TestRetentionReportsVacuumError(t *testing.T) {
 	}
 }
 func TestRetentionWorkerNoopWhenDisabled(t *testing.T) {
-	r := &RetentionWorker{
-		RetentionDays: 0,
-		Log:           slog.New(slog.NewTextHandler(os.Stdout, nil)),
+	r := &Retention{
+		Days: 0,
+		Log:  slog.New(slog.NewTextHandler(os.Stdout, nil)),
 	}
 	if err := r.Run(context.Background()); err != nil {
 		t.Fatalf("unexpected error: %v", err)
