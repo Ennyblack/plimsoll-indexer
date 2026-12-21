@@ -46,5 +46,4 @@ func (w *RetentionWorker) Run(ctx context.Context) error {
 		w.Log.Info("archived old records", "rows_deleted", count)
 	}
 	return nil
-	return nil
 }

@@ -344,7 +344,7 @@ func Validate() (Config, Report) {
 		KeepAwakeURL:         keepAwakeURL(os.Getenv("KEEP_AWAKE_URL"), os.Getenv("RENDER_EXTERNAL_URL")),
 	}
 
-	i := rep.add("NETWORK", "comma-separated enum: testnet | mainnet | standalone", rawNetwork, false, false)
+	i = rep.add("NETWORK", "comma-separated enum: testnet | mainnet | standalone", rawNetwork, false, false)
 	for _, n := range c.Networks {
 		if _, ok := Presets[n]; !ok {
 			rep.fail(i, fmt.Errorf("NETWORK %q is not one of testnet, mainnet, standalone", n))
